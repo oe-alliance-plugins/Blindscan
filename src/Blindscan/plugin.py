@@ -2,14 +2,12 @@ from __future__ import absolute_import, division, print_function
 from ast import literal_eval
 from os.path import exists
 from time import sleep, strftime, time
-
-from enigma import eComponentScan, eConsoleAppContainer, eDVBFrontendParametersSatellite, eDVBResourceManager, eTimer
-
 from Components.ActionMap import ActionMap
 from Components.config import ConfigBoolean, ConfigInteger, ConfigNothing, ConfigSelection, ConfigSubsection, ConfigYesNo, config, getConfigListEntry
 from Components.ConfigList import ConfigListScreen
 from Components.Label import Label
 from Components.NimManager import getConfigSatlist, nimmanager
+from Components.Pixmap import Pixmap
 from Components.TuneTest import Tuner
 from Components.Sources.FrontendStatus import FrontendStatus
 from Components.Sources.StaticText import StaticText
@@ -19,6 +17,8 @@ from Screens.MessageBox import MessageBox
 from Screens.Screen import Screen
 from Screens.ServiceScan import ServiceScan
 from Tools.BoundFunction import boundFunction
+
+from enigma import eComponentScan, eConsoleAppContainer, eDVBFrontendParametersSatellite, eDVBResourceManager, eTimer
 
 from . import _
 from .filters import TransponderFiltering
@@ -97,6 +97,8 @@ _unsupportedNims = ('Vuplus DVB-S NIM(7376 FBC)', 'Vuplus DVB-S NIM(45208 FBC)',
 
 # blindscan-s2 supported tuners
 _blindscans2Nims = ('TBS-5925', 'DVBS2BOX', 'M88DS3103')
+if MODEL == "gtxcombo":
+	_blindscans2Nims += ("Montage m88rs6060",)
 
 defaults = {"search_type": "transponders",
 	"user_defined_lnb_inversion": False,
@@ -231,6 +233,7 @@ class Blindscan(ConfigListScreen, Screen, TransponderFiltering):
 		Screen.__init__(self, session)
 		Screen.setTitle(self, _("Blindscan"))
 		self.skinName = ["BlindscanScreen", "Blindscan", "Setup"]
+		self["Image"] = Pixmap()
 		self.session.postScanService = self.session.nav.getCurrentlyPlayingServiceReference()
 
 		self["description"] = Label("")
@@ -861,6 +864,7 @@ class Blindscan(ConfigListScreen, Screen, TransponderFiltering):
 
 		nim = nimmanager.nim_slots[self.feid]
 		tunername = nim.description
+		self.montageScan = MODEL == "gtxcombo" and tunername == "Montage m88rs6060"
 		if not self.SundtekScan and not self.gbbsScan and tunername not in _blindscans2Nims and self.getNimSocket(self.feid) < 0:
 			print("[Blindscan][prepareScanData] can't find i2c number!!")
 			return
@@ -910,6 +914,8 @@ class Blindscan(ConfigListScreen, Screen, TransponderFiltering):
 					cmd = "%s -b -s %d -e %d -t %d" % (exe_filename, temp_start_int_freq, temp_end_int_freq, config.blindscan.step_mhz_tbs5925.value)
 				else:
 					cmd = "%s -b -s %d -e %d" % (exe_filename, temp_start_int_freq, temp_end_int_freq)
+				if self.montageScan:
+					cmd += f" -B -P -j {config.blindscan.start_symbol.value * 1000} -k {config.blindscan.stop_symbol.value * 1000}"
 				cmd += getAdapterFrontend(self.feid, tunername)
 				if pol == "horizontal":
 					cmd += " -H"
@@ -1222,6 +1228,20 @@ class Blindscan(ConfigListScreen, Screen, TransponderFiltering):
 		if blindscanSession:
 			blindscanSession.close(True)
 
+	def montageScanOutput(self, data):
+		text = data.decode("utf-8", "replace") if isinstance(data, bytes) else data
+		lines = (self.montagePending + text).split("\n")
+		self.montagePending = lines.pop()
+		for line in lines:
+			if not line.startswith("PROGRESS "):
+				self.blindscanContainerAvail(f"{line}\n")
+				continue
+			fields = line.split()
+			if self.blindscan_session and len(fields) == 4 and all(field.isdecimal() for field in fields[1:]):
+				percent, frequency, transponders = map(int, fields[1:])
+				found = _("Transponders found: %d") % transponders
+				self.blindscan_session["post_action"].setText(f"{percent}%  ·  {frequency / 1000:.1f} MHz\n{found}")
+
 	def blindscanContainerAvail(self, str):
 		str = str.decode("utf-8", "replace") if isinstance(str, bytes) else str
 		print("[Blindscan][blindscanContainerAvail]", str)
@@ -1292,7 +1312,11 @@ class Blindscan(ConfigListScreen, Screen, TransponderFiltering):
 			self.frontend.closeFrontend()  # close because blindscan-s2 does not like to be open
 		self.blindscan_container = eConsoleAppContainer()
 		self.blindscan_container.appClosed.append(self.blindscanContainerClose)
-		self.blindscan_container.dataAvail.append(self.blindscanContainerAvail)
+		if self.montageScan:
+			self.montagePending = ""
+			self.blindscan_container.dataAvail.append(self.montageScanOutput)
+		else:
+			self.blindscan_container.dataAvail.append(self.blindscanContainerAvail)
 		if self.gbbsScan:
 			self.gbbsRunning = True
 			if self.blindscan_container.execute(*self.cmd):
