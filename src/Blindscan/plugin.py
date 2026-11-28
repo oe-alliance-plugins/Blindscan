@@ -97,7 +97,8 @@ _unsupportedNims = ('Vuplus DVB-S NIM(7376 FBC)', 'Vuplus DVB-S NIM(45208 FBC)',
 
 # blindscan-s2 supported tuners
 _blindscans2Nims = ('TBS-5925', 'DVBS2BOX', 'M88DS3103')
-if MODEL == "gtxcombo":
+GTMEDIA_COMBO = MODEL in ("gtcombo", "gtxcombo")
+if GTMEDIA_COMBO:
 	_blindscans2Nims += ("Montage m88rs6060",)
 
 defaults = {"search_type": "transponders",
@@ -864,7 +865,7 @@ class Blindscan(ConfigListScreen, Screen, TransponderFiltering):
 
 		nim = nimmanager.nim_slots[self.feid]
 		tunername = nim.description
-		self.montageScan = MODEL == "gtxcombo" and tunername == "Montage m88rs6060"
+		self.montageScan = GTMEDIA_COMBO and tunername == "Montage m88rs6060"
 		if not self.SundtekScan and not self.gbbsScan and tunername not in _blindscans2Nims and self.getNimSocket(self.feid) < 0:
 			print("[Blindscan][prepareScanData] can't find i2c number!!")
 			return
