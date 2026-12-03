@@ -1,6 +1,4 @@
-from __future__ import print_function
-from __future__ import absolute_import
-from __future__ import division
+from __future__ import absolute_import, division, print_function
 # for localized messages
 from . import _
 from Components.ActionMap import NumberActionMap, ActionMap
@@ -967,8 +965,8 @@ class DmmBlindscan(ConfigListScreen, Screen, SatelliteTransponderSearchSupport, 
 			lnbnum = int(currSat.lnb.getValue())
 			if lnbnum == 0 and str(nimconfig.advanced.sats.value) in ("3601", "3602", "3603", "3604"):
 				lnbnum = 65 + int(nimconfig.advanced.sats.value) - 3601
-			currLnb = nimconfig.advanced.lnb[lnbnum]
-			if isinstance(currLnb, ConfigNothing):
+			currLnb = nimconfig.advanced.lnb.get(lnbnum)
+			if currLnb is None or isinstance(currLnb, ConfigNothing):
 				return False
 			lof = currLnb.lof.getValue()
 			print("[Blindscan] lofl: ", currLnb.lofl.value)

@@ -1624,8 +1624,8 @@ class Blindscan(ConfigListScreen, Screen, TransponderFiltering):
 			lnbnum = int(currSat.lnb.getValue())
 			if lnbnum == 0 and str(nimconfig.advanced.sats.value) in ("3601", "3602", "3603", "3604"):
 				lnbnum = 65 + int(nimconfig.advanced.sats.value) - 3601
-			currLnb = nimconfig.advanced.lnb[lnbnum]
-			if isinstance(currLnb, ConfigNothing):
+			currLnb = nimconfig.advanced.lnb.get(lnbnum)
+			if currLnb is None or isinstance(currLnb, ConfigNothing):
 				return False
 			self.polarizationDependentDiseqc = isPolarizationDependentDiseqc(currLnb)
 			lof = currLnb.lof.getValue()
