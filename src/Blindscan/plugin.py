@@ -991,7 +991,7 @@ class Blindscan(ConfigListScreen, Screen, TransponderFiltering):
 			else:
 				self.session.open(MessageBox, _("Blindscan executable not found '%s'!") % exe_path, MessageBox.TYPE_ERROR)
 				return
-		elif BRAND == 'xcore' or BRAND == 'edision':
+		elif BRAND in ("xcore", "edision", "wetek"):
 			exe_filename = "blindscan"
 			exe_path = "/usr/bin/%s" % exe_filename
 			if exists(exe_path):
